@@ -26,6 +26,11 @@ class ProcessInfo:
     io_write_rate: float = 0.0
     create_time: float = 0.0
     children_count: int = 0
+    app_id: str = ""
+    app_name: str = ""
+    app_icon: str = ""
+    is_gui_app: bool = False
+    systemd_scope: str = ""
 
     @property
     def is_system_process(self) -> bool:

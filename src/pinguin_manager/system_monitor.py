@@ -5,13 +5,15 @@ from __future__ import annotations
 import os
 import platform
 import signal
+import subprocess
 import time
 from collections import deque
 from pathlib import Path
-from typing import Deque, Dict, List, Optional, Tuple
+from typing import Deque, Dict, List, Optional, Set, Tuple
 
 import psutil
 
+from .app_catalog import AppCatalog, parse_cgroup_scope
 from .models import (
     DiskIOStats,
     GPUInfo,
@@ -123,6 +125,7 @@ class SystemMonitor:
 
     def __init__(self, history_len: int = HISTORY_LENGTH) -> None:
         self.history_len = history_len
+        self._app_catalog = AppCatalog()
         self._proc_cache: Dict[int, psutil.Process] = {}
         self._proc_io_prev: Dict[int, Tuple[float, int, int]] = {}
 
@@ -392,6 +395,16 @@ class SystemMonitor:
                     except (psutil.AccessDenied, psutil.ZombieProcess, AttributeError):
                         pass
 
+                scope_unit, scope_app_id = parse_cgroup_scope(pid)
+                app_id, app_name, app_icon, is_gui_app = self._app_catalog.resolve_process(
+                    pid=pid,
+                    name=name,
+                    exe=exe,
+                    cmdline=cmdline,
+                    scope_unit=scope_unit,
+                    scope_app_id=scope_app_id,
+                )
+
                 results.append(
                     ProcessInfo(
                         pid=pid,
@@ -408,6 +421,11 @@ class SystemMonitor:
                         io_read_rate=io_read_rate,
                         io_write_rate=io_write_rate,
                         create_time=float(create_time),
+                        app_id=app_id,
+                        app_name=app_name,
+                        app_icon=app_icon,
+                        is_gui_app=is_gui_app,
+                        systemd_scope=scope_unit,
                     )
                 )
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
@@ -465,3 +483,69 @@ def terminate_process_tree(pid: int, force: bool = False) -> Tuple[int, str]:
     if count == 0 and denied:
         return 0, "denied"
     return count, "ok"
+
+
+def terminate_app_group(
+    pids: List[int],
+    scopes: Optional[List[str]] = None,
+    force: bool = False,
+) -> Tuple[int, str]:
+    """Terminate all processes in an app group, including supervisors and systemd scopes.
+
+    Terminating systemd user scopes (`app-gnome-*` / `app-flatpak-*`) and outer
+    supervisors first prevents multi-process apps like Steam or Chrome from
+    respawning helper processes.
+    """
+    sig = signal.SIGKILL if force else signal.SIGTERM
+    sig_name = "SIGKILL" if force else "SIGTERM"
+    killed = 0
+    denied = False
+
+    # 1. Signal systemd user scopes atomically (kills supervisors & helpers together)
+    unique_scopes = sorted({s for s in (scopes or []) if s})
+    for scope in unique_scopes:
+        try:
+            res = subprocess.run(
+                ["systemctl", "--user", "kill", f"--signal={sig_name}", scope],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if res.returncode == 0:
+                killed += 1
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    # 2. Also collect all processes + descendants, ordering parents/supervisors FIRST
+    pid_set: Set[int] = set(pids)
+    all_procs: Dict[int, psutil.Process] = {}
+    for pid in pids:
+        try:
+            proc = psutil.Process(pid)
+            all_procs[pid] = proc
+            for child in proc.children(recursive=True):
+                all_procs[child.pid] = child
+                pid_set.add(child.pid)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    # Order roots/parents before children so supervisors die before helpers can respawn
+    ordered_pids = sorted(
+        all_procs.keys(),
+        key=lambda p: (0 if all_procs[p].ppid() not in pid_set else 1, p),
+    )
+
+    for pid in ordered_pids:
+        try:
+            all_procs[pid].send_signal(sig)
+            killed += 1
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            denied = True
+
+    if killed == 0 and denied:
+        return 0, "denied"
+    if killed == 0:
+        return 0, "missing"
+    return killed, "ok"

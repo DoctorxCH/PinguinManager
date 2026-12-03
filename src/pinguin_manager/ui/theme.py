@@ -149,6 +149,22 @@ APP_CSS = """
     padding: 4px 8px;
     border-radius: 6px;
 }
+
+.pm-expander-btn {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0px 2px;
+    border-radius: 6px;
+}
+
+.pm-app-pill {
+    background-color: alpha(@accent_bg_color, 0.16);
+    color: @accent_color;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 0.78em;
+    font-weight: 700;
+}
 """
 
 
