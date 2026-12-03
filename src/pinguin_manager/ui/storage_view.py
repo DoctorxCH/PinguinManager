@@ -18,6 +18,7 @@ from ..i18n import t
 from ..models import DriveInfo, ScanResult, StorageCategory, StorageNode
 from ..storage_analyzer import (
     list_drives,
+    load_direct_files_for_node,
     move_to_trash,
     open_in_file_manager,
     scan_directory,
@@ -592,7 +593,8 @@ class StorageView(Gtk.Box):
             btn.connect("clicked", lambda _b, n=crumb: self._show_explorer_node(n))
             self._breadcrumb_box.append(btn)
 
-        rows = [StorageRowItem(c) for c in node.children]
+        children = load_direct_files_for_node(node)
+        rows = [StorageRowItem(c) for c in children]
         self._exp_store.splice(0, self._exp_store.get_n_items(), rows)
         self._on_explorer_sel_changed(self._exp_selection, 0, 0)
 

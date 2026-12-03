@@ -102,7 +102,7 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
 
         nav_items = [
             ("processes", t("nav_processes"), "view-list-symbolic"),
-            ("performance", t("nav_performance"), "utilities-system-monitor-symbolic"),
+            ("performance", t("nav_performance"), "power-profile-performance-symbolic"),
             ("boost", t("nav_boost"), "emblem-system-symbolic"),
             ("storage", t("nav_storage"), "drive-harddisk-symbolic"),
             ("autostart", t("nav_autostart"), "system-run-symbolic"),

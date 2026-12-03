@@ -124,7 +124,7 @@ class DriveInfo:
     is_removable: bool = False
 
 
-@dataclass
+@dataclass(slots=True)
 class StorageNode:
     """Node in the scanned directory tree."""
 
@@ -138,6 +138,7 @@ class StorageNode:
     children: List[StorageNode] = field(default_factory=list)
     parent: Optional[StorageNode] = field(default=None, repr=False)
     category: str = ""
+    truncated_files: bool = False
 
     @property
     def percent_of_parent(self) -> float:

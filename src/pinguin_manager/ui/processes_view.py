@@ -446,7 +446,7 @@ class ProcessesView(Gtk.Box):
                     return
 
         fallback = (
-            "utilities-system-monitor-symbolic"
+            "emblem-system-symbolic"
             if item.is_system
             else "application-x-executable-symbolic"
         )
