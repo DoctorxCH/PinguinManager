@@ -1,10 +1,10 @@
-"""Windows Task Manager style Processes tab (Gtk.ColumnView + live heat-map)."""
+"""Windows Task Manager style Processes tab (Gtk.ColumnView + zero-jump live updates)."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 import gi
 
@@ -22,33 +22,39 @@ from ..system_monitor import terminate_process, terminate_process_tree
 class ProcessRowItem(GObject.Object):
     """GObject wrapper representing a single process or grouped app row."""
 
-    pid = GObject.Property(type=int, default=0)
-    ppid = GObject.Property(type=int, default=0)
-    name = GObject.Property(type=str, default="")
-    display_name = GObject.Property(type=str, default="")
-    exe = GObject.Property(type=str, default="")
-    cmdline = GObject.Property(type=str, default="")
-    username = GObject.Property(type=str, default="")
-    status = GObject.Property(type=str, default="")
-    cpu_percent = GObject.Property(type=float, default=0.0)
-    memory_bytes = GObject.Property(type=GObject.TYPE_INT64, default=0)
-    memory_percent = GObject.Property(type=float, default=0.0)
-    disk_rate = GObject.Property(type=float, default=0.0)
-    num_threads = GObject.Property(type=int, default=1)
-    instance_count = GObject.Property(type=int, default=1)
-    is_system = GObject.Property(type=bool, default=False)
+    __gsignals__ = {
+        "refreshed": (GObject.SignalFlags.RUN_FIRST, None, ()),
+    }
 
     def __init__(self) -> None:
         super().__init__()
+        self.pid: int = 0
+        self.ppid: int = 0
+        self.name: str = ""
+        self.display_name: str = ""
+        self.exe: str = ""
+        self.cmdline: str = ""
+        self.username: str = ""
+        self.status: str = ""
+        self.cpu_percent: float = 0.0
+        self.memory_bytes: int = 0
+        self.memory_percent: float = 0.0
+        self.disk_rate: float = 0.0
+        self.num_threads: int = 1
+        self.instance_count: int = 1
+        self.is_system: bool = False
         self.member_pids: List[int] = []
+        self.row_key: str = ""
 
     def update_from(
         self,
+        row_key: str,
         proc: ProcessInfo,
         display_name: str,
         instance_count: int,
         member_pids: List[int],
     ) -> None:
+        self.row_key = row_key
         self.pid = proc.pid
         self.ppid = proc.ppid
         self.name = proc.name
@@ -65,6 +71,7 @@ class ProcessRowItem(GObject.Object):
         self.instance_count = instance_count
         self.is_system = proc.is_system_process
         self.member_pids = member_pids
+        self.emit("refreshed")
 
 
 def _translate_status(raw: str) -> str:
@@ -105,7 +112,9 @@ class ProcessesView(Gtk.Box):
         self._group_apps = False
         self._show_system = True
         self._last_processes: List[ProcessInfo] = []
-        self._row_pool: Dict[str, ProcessRowItem] = {}
+        self._col_sort_keys: Dict[Gtk.ColumnViewColumn, str] = {}
+        self._syncing_selection = False
+        self._selected_row_key: Optional[str] = None
 
         self._build_ui()
 
@@ -141,13 +150,9 @@ class ProcessesView(Gtk.Box):
 
         self.append(toolbar)
 
-        # Data pipeline: ListStore -> FilterListModel -> SortListModel -> SingleSelection
+        # Direct ListStore -> SingleSelection -> ColumnView (sorted in Python to prevent GTK4 scroll jumps)
         self._store = Gio.ListStore(item_type=ProcessRowItem)
-        self._filter = Gtk.CustomFilter.new(self._filter_func, None)
-        self._filter_model = Gtk.FilterListModel(model=self._store, filter=self._filter)
-
-        self._sort_model = Gtk.SortListModel(model=self._filter_model, sorter=None)
-        self._selection = Gtk.SingleSelection(model=self._sort_model)
+        self._selection = Gtk.SingleSelection(model=self._store)
         self._selection.set_autoselect(False)
         self._selection.connect("selection-changed", self._on_selection_changed)
 
@@ -157,19 +162,15 @@ class ProcessesView(Gtk.Box):
         self._column_view.add_css_class("data-table")
         self._column_view.connect("activate", self._on_row_activated)
 
-        self._sort_model.set_sorter(self._column_view.get_sorter())
-
-        # Columns
         self._cpu_col = self._add_columns()
-
-        # Default sort: CPU descending (like Task Manager)
         self._column_view.sort_by_column(self._cpu_col, Gtk.SortType.DESCENDING)
+        self._column_view.get_sorter().connect("changed", self._on_sort_changed)
 
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
-        scrolled.set_child(self._column_view)
-        self.append(scrolled)
+        self._scrolled = Gtk.ScrolledWindow()
+        self._scrolled.set_vexpand(True)
+        self._scrolled.set_hexpand(True)
+        self._scrolled.set_child(self._column_view)
+        self.append(self._scrolled)
 
         # Bottom action bar (Windows Task Manager style)
         bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -210,36 +211,55 @@ class ProcessesView(Gtk.Box):
 
         self.append(bottom)
 
+    @staticmethod
+    def _attach_refresh_binding(list_item: Gtk.ListItem, updater: Callable[[ProcessRowItem], None]) -> None:
+        item: ProcessRowItem = list_item.get_item()
+        old = getattr(list_item, "_pm_binding", None)
+        if old is not None:
+            old_item, old_hid = old
+            old_item.disconnect(old_hid)
+        hid = item.connect("refreshed", lambda it: updater(it))
+        list_item._pm_binding = (item, hid)
+        updater(item)
+
+    @staticmethod
+    def _detach_refresh_binding(list_item: Gtk.ListItem) -> None:
+        old = getattr(list_item, "_pm_binding", None)
+        if old is not None:
+            old_item, old_hid = old
+            old_item.disconnect(old_hid)
+            list_item._pm_binding = None
+
     def _add_columns(self) -> Gtk.ColumnViewColumn:
         # 1. Name
         name_factory = Gtk.SignalListItemFactory()
         name_factory.connect("setup", self._setup_name_cell)
         name_factory.connect("bind", self._bind_name_cell)
+        name_factory.connect("unbind", lambda _f, li: self._detach_refresh_binding(li))
         name_col = Gtk.ColumnViewColumn(title=t("proc_col_name"), factory=name_factory)
         name_col.set_expand(True)
         name_col.set_resizable(True)
-        name_col.set_sorter(Gtk.StringSorter.new(Gtk.PropertyExpression.new(ProcessRowItem, None, "name")))
+        name_col.set_sorter(Gtk.CustomSorter.new(lambda _a, _b, _u: 0, None))
+        self._col_sort_keys[name_col] = "name"
         self._column_view.append_column(name_col)
 
         # 2. PID
         pid_col = self._make_text_col(
             title=t("proc_col_pid"),
-            prop="pid",
+            sort_key="pid",
             width=78,
             align=1.0,
             formatter=lambda item: str(item.pid) if item.instance_count == 1 else f"{item.pid}+",
-            numeric=True,
         )
         self._column_view.append_column(pid_col)
 
         # 3. Status
         status_col = self._make_text_col(
             title=t("proc_col_status"),
-            prop="status",
+            sort_key="status",
             width=95,
             align=0.0,
             formatter=lambda item: _translate_status(item.status),
-            numeric=False,
         )
         self._column_view.append_column(status_col)
 
@@ -247,41 +267,43 @@ class ProcessesView(Gtk.Box):
         cpu_factory = Gtk.SignalListItemFactory()
         cpu_factory.connect("setup", self._setup_heat_cell)
         cpu_factory.connect("bind", self._bind_cpu_cell)
+        cpu_factory.connect("unbind", lambda _f, li: self._detach_refresh_binding(li))
         cpu_col = Gtk.ColumnViewColumn(title=t("proc_col_cpu"), factory=cpu_factory)
         cpu_col.set_fixed_width(92)
         cpu_col.set_resizable(True)
-        cpu_col.set_sorter(Gtk.NumericSorter.new(Gtk.PropertyExpression.new(ProcessRowItem, None, "cpu_percent")))
+        cpu_col.set_sorter(Gtk.CustomSorter.new(lambda _a, _b, _u: 0, None))
+        self._col_sort_keys[cpu_col] = "cpu"
         self._column_view.append_column(cpu_col)
 
         # 5. Memory
         mem_factory = Gtk.SignalListItemFactory()
         mem_factory.connect("setup", self._setup_heat_cell)
         mem_factory.connect("bind", self._bind_mem_cell)
+        mem_factory.connect("unbind", lambda _f, li: self._detach_refresh_binding(li))
         mem_col = Gtk.ColumnViewColumn(title=t("proc_col_memory"), factory=mem_factory)
         mem_col.set_fixed_width(120)
         mem_col.set_resizable(True)
-        mem_col.set_sorter(Gtk.NumericSorter.new(Gtk.PropertyExpression.new(ProcessRowItem, None, "memory_bytes")))
+        mem_col.set_sorter(Gtk.CustomSorter.new(lambda _a, _b, _u: 0, None))
+        self._col_sort_keys[mem_col] = "memory"
         self._column_view.append_column(mem_col)
 
         # 6. Disk I/O
         disk_col = self._make_text_col(
             title=t("proc_col_disk"),
-            prop="disk_rate",
+            sort_key="disk",
             width=105,
             align=1.0,
             formatter=lambda item: format_rate(item.disk_rate) if item.disk_rate >= 1024 else "0 B/s",
-            numeric=True,
         )
         self._column_view.append_column(disk_col)
 
         # 7. User
         user_col = self._make_text_col(
             title=t("proc_col_user"),
-            prop="username",
+            sort_key="user",
             width=105,
             align=0.0,
             formatter=lambda item: item.username,
-            numeric=False,
         )
         self._column_view.append_column(user_col)
 
@@ -290,11 +312,10 @@ class ProcessesView(Gtk.Box):
     def _make_text_col(
         self,
         title: str,
-        prop: str,
+        sort_key: str,
         width: int,
         align: float,
         formatter: Callable[[ProcessRowItem], str],
-        numeric: bool,
     ) -> Gtk.ColumnViewColumn:
         factory = Gtk.SignalListItemFactory()
 
@@ -305,17 +326,17 @@ class ProcessesView(Gtk.Box):
             list_item.set_child(lbl)
 
         def on_bind(_f, list_item: Gtk.ListItem) -> None:
-            item: ProcessRowItem = list_item.get_item()
             lbl: Gtk.Label = list_item.get_child()
-            lbl.set_text(formatter(item))
+            self._attach_refresh_binding(list_item, lambda it: lbl.set_text(formatter(it)))
 
         factory.connect("setup", on_setup)
         factory.connect("bind", on_bind)
+        factory.connect("unbind", lambda _f, li: self._detach_refresh_binding(li))
         col = Gtk.ColumnViewColumn(title=title, factory=factory)
         col.set_fixed_width(width)
         col.set_resizable(True)
-        expr = Gtk.PropertyExpression.new(ProcessRowItem, None, prop)
-        col.set_sorter(Gtk.NumericSorter.new(expr) if numeric else Gtk.StringSorter.new(expr))
+        col.set_sorter(Gtk.CustomSorter.new(lambda _a, _b, _u: 0, None))
+        self._col_sort_keys[col] = sort_key
         return col
 
     def _setup_name_cell(self, _f, list_item: Gtk.ListItem) -> None:
@@ -336,17 +357,22 @@ class ProcessesView(Gtk.Box):
         list_item.set_child(box)
 
     def _bind_name_cell(self, _f, list_item: Gtk.ListItem) -> None:
-        item: ProcessRowItem = list_item.get_item()
         box: Gtk.Box = list_item.get_child()
         icon: Gtk.Image = box.get_first_child()
         vbox: Gtk.Box = icon.get_next_sibling()
         title: Gtk.Label = vbox.get_first_child()
         sub: Gtk.Label = title.get_next_sibling()
 
-        icon.set_from_icon_name("utilities-system-monitor-symbolic" if item.is_system else "application-x-executable-symbolic")
-        title.set_text(item.display_name)
-        sub.set_text(item.cmdline if item.cmdline != item.name else (item.exe or ""))
-        sub.set_visible(bool(sub.get_text()))
+        def update(item: ProcessRowItem) -> None:
+            icon.set_from_icon_name(
+                "utilities-system-monitor-symbolic" if item.is_system else "application-x-executable-symbolic"
+            )
+            title.set_text(item.display_name)
+            sub_txt = item.cmdline if item.cmdline != item.name else (item.exe or "")
+            sub.set_text(sub_txt)
+            sub.set_visible(bool(sub_txt))
+
+        self._attach_refresh_binding(list_item, update)
 
     def _setup_heat_cell(self, _f, list_item: Gtk.ListItem) -> None:
         lbl = Gtk.Label(xalign=1.0)
@@ -354,45 +380,42 @@ class ProcessesView(Gtk.Box):
         list_item.set_child(lbl)
 
     def _bind_cpu_cell(self, _f, list_item: Gtk.ListItem) -> None:
-        item: ProcessRowItem = list_item.get_item()
         lbl: Gtk.Label = list_item.get_child()
-        lbl.set_text(f"{item.cpu_percent:.1f}%")
-        level = 2 if item.cpu_percent >= 40.0 else 1 if item.cpu_percent >= 12.0 else 0
-        _apply_heat_class(lbl, level)
+
+        def update(item: ProcessRowItem) -> None:
+            lbl.set_text(f"{item.cpu_percent:.1f}%")
+            level = 2 if item.cpu_percent >= 40.0 else 1 if item.cpu_percent >= 12.0 else 0
+            _apply_heat_class(lbl, level)
+
+        self._attach_refresh_binding(list_item, update)
 
     def _bind_mem_cell(self, _f, list_item: Gtk.ListItem) -> None:
-        item: ProcessRowItem = list_item.get_item()
         lbl: Gtk.Label = list_item.get_child()
-        lbl.set_text(format_bytes(item.memory_bytes, decimals=1))
-        level = 2 if item.memory_percent >= 12.0 else 1 if item.memory_percent >= 4.0 else 0
-        _apply_heat_class(lbl, level)
 
-    def _filter_func(self, item: ProcessRowItem, _user_data: object) -> bool:
-        if not self._show_system and item.is_system:
-            return False
-        if self._search_text:
-            q = self._search_text
-            if (
-                q not in item.name.lower()
-                and q not in item.cmdline.lower()
-                and q not in str(item.pid)
-                and q not in item.username.lower()
-            ):
-                return False
-        return True
+        def update(item: ProcessRowItem) -> None:
+            lbl.set_text(format_bytes(item.memory_bytes, decimals=1))
+            level = 2 if item.memory_percent >= 12.0 else 1 if item.memory_percent >= 4.0 else 0
+            _apply_heat_class(lbl, level)
+
+        self._attach_refresh_binding(list_item, update)
 
     def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
         self._search_text = entry.get_text().strip().lower()
-        self._filter.changed(Gtk.FilterChange.DIFFERENT)
+        self._rebuild_rows(self._last_processes)
 
     def _on_filter_toggled(self, _btn: Gtk.ToggleButton) -> None:
         self._group_apps = self._group_btn.get_active()
         self._show_system = self._sys_btn.get_active()
         self._rebuild_rows(self._last_processes)
-        self._filter.changed(Gtk.FilterChange.DIFFERENT)
+
+    def _on_sort_changed(self, _sorter: Gtk.Sorter, _change: Gtk.SorterChange) -> None:
+        self._rebuild_rows(self._last_processes)
+        vadj = self._scrolled.get_vadjustment()
+        if vadj is not None:
+            vadj.set_value(0.0)
 
     def update_data(self, processes: List[ProcessInfo], perf: PerfSnapshot) -> None:
-        """Refresh table contents while keeping selection stable."""
+        """Refresh table contents without disturbing scroll position."""
         self._last_processes = processes
         self._summary_label.set_text(
             t(
@@ -406,13 +429,8 @@ class ProcessesView(Gtk.Box):
         )
         self._rebuild_rows(processes)
 
-    def _rebuild_rows(self, processes: List[ProcessInfo]) -> None:
-        selected_item: Optional[ProcessRowItem] = self._selection.get_selected_item()
-        selected_key = None
-        if selected_item is not None:
-            selected_key = f"grp:{selected_item.name}" if self._group_apps else f"pid:{selected_item.pid}"
-
-        rows_data: List[tuple[str, ProcessInfo, str, int, List[int]]] = []
+    def _prepare_rows(self, processes: List[ProcessInfo]) -> List[Tuple[str, ProcessInfo, str, int, List[int]]]:
+        rows_data: List[Tuple[str, ProcessInfo, str, int, List[int]]] = []
         if self._group_apps:
             grouped: Dict[str, List[ProcessInfo]] = defaultdict(list)
             for p in processes:
@@ -442,32 +460,91 @@ class ProcessesView(Gtk.Box):
             for p in processes:
                 rows_data.append((f"pid:{p.pid}", p, p.name, 1, [p.pid]))
 
-        new_items: List[ProcessRowItem] = []
-        new_pool: Dict[str, ProcessRowItem] = {}
-        for key, proc, disp, cnt, pids in rows_data:
-            obj = self._row_pool.get(key) or ProcessRowItem()
-            obj.update_from(proc, disp, cnt, pids)
-            new_pool[key] = obj
-            new_items.append(obj)
+        # Filter
+        q = self._search_text
+        filtered: List[Tuple[str, ProcessInfo, str, int, List[int]]] = []
+        for row in rows_data:
+            _, proc, _, _, _ = row
+            if not self._show_system and proc.is_system_process:
+                continue
+            if q:
+                if (
+                    q not in proc.name.lower()
+                    and q not in proc.cmdline.lower()
+                    and q not in str(proc.pid)
+                    and q not in proc.username.lower()
+                ):
+                    continue
+            filtered.append(row)
 
-        self._row_pool = new_pool
-        self._store.splice(0, self._store.get_n_items(), new_items)
+        # Sort according to active ColumnView header
+        sorter = self._column_view.get_sorter()
+        primary_col = sorter.get_primary_sort_column() if sorter else None
+        sort_key = self._col_sort_keys.get(primary_col, "cpu")
+        descending = (
+            sorter.get_primary_sort_order() == Gtk.SortType.DESCENDING
+            if sorter and primary_col
+            else True
+        )
 
-        sorter = self._sort_model.get_sorter()
-        if sorter is not None:
-            sorter.changed(Gtk.SorterChange.DIFFERENT)
+        key_funcs: Dict[str, Callable[[Tuple[str, ProcessInfo, str, int, List[int]]], object]] = {
+            "name": lambda r: (r[1].name.lower(), r[1].pid),
+            "pid": lambda r: r[1].pid,
+            "status": lambda r: (_translate_status(r[1].status).lower(), r[1].pid),
+            "cpu": lambda r: (r[1].cpu_percent, r[1].memory_bytes, -r[1].pid),
+            "memory": lambda r: (r[1].memory_bytes, r[1].cpu_percent, -r[1].pid),
+            "disk": lambda r: (r[1].io_read_rate + r[1].io_write_rate, r[1].cpu_percent),
+            "user": lambda r: (r[1].username.lower(), r[1].name.lower()),
+        }
+        filtered.sort(key=key_funcs.get(sort_key, key_funcs["cpu"]), reverse=descending)
+        return filtered
 
-        if selected_key and selected_key in self._row_pool:
-            target = self._row_pool[selected_key]
-            n = self._sort_model.get_n_items()
-            for idx in range(n):
-                if self._sort_model.get_item(idx) is target:
-                    self._selection.set_selected(idx)
-                    break
+    def _rebuild_rows(self, processes: List[ProcessInfo]) -> None:
+        sorted_rows = self._prepare_rows(processes)
+        old_len = self._store.get_n_items()
+        new_len = len(sorted_rows)
+        common_len = min(old_len, new_len)
+
+        self._syncing_selection = True
+        try:
+            # Update existing slots in-place -> ZERO items-changed signals -> ZERO scroll jumps!
+            for idx in range(common_len):
+                key, proc, disp, cnt, pids = sorted_rows[idx]
+                item: ProcessRowItem = self._store.get_item(idx)
+                item.update_from(key, proc, disp, cnt, pids)
+
+            if new_len > old_len:
+                extra: List[ProcessRowItem] = []
+                for idx in range(old_len, new_len):
+                    key, proc, disp, cnt, pids = sorted_rows[idx]
+                    item = ProcessRowItem()
+                    item.update_from(key, proc, disp, cnt, pids)
+                    extra.append(item)
+                self._store.splice(old_len, 0, extra)
+            elif new_len < old_len:
+                self._store.splice(new_len, old_len - new_len, [])
+
+            # Keep previously selected process highlighted at its new rank
+            if self._selected_row_key is not None:
+                found_idx = Gtk.INVALID_LIST_POSITION
+                for idx, (key, _, _, _, _) in enumerate(sorted_rows):
+                    if key == self._selected_row_key:
+                        found_idx = idx
+                        break
+                if found_idx == Gtk.INVALID_LIST_POSITION:
+                    self._selected_row_key = None
+                    self._selection.unselect_all()
+                elif self._selection.get_selected() != found_idx:
+                    self._selection.set_selected(found_idx)
+        finally:
+            self._syncing_selection = False
 
         self._update_action_sensitivity()
 
     def _on_selection_changed(self, _sel: Gtk.SingleSelection, _pos: int, _n: int) -> None:
+        if not self._syncing_selection:
+            item: Optional[ProcessRowItem] = self._selection.get_selected_item()
+            self._selected_row_key = item.row_key if item is not None else None
         self._update_action_sensitivity()
 
     def _update_action_sensitivity(self) -> None:
