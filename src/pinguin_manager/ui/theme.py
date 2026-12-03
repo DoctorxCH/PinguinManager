@@ -165,6 +165,18 @@ APP_CSS = """
     font-size: 0.78em;
     font-weight: 700;
 }
+
+.compat-pill {
+    border-radius: 999px;
+    padding: 3px 11px;
+    font-size: 0.82em;
+    font-weight: 600;
+}
+
+.compat-ok {
+    background-color: alpha(@success_color, 0.16);
+    color: @success_color;
+}
 """
 
 

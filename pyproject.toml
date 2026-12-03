@@ -38,4 +38,4 @@ Issues = "https://github.com/DoctorxCH/PinguinManager/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pinguin_manager = ["locales/*.json"]
+pinguin_manager = ["locales/*.json", "assets/icons/*.svg"]
