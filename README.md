@@ -28,3 +28,17 @@ Created by **Martin Kurka ([DoctorxCH](https://github.com/DoctorxCH/PinguinManag
 ```
 
 Launch via your application menu or run `pinguin-manager` in a terminal. To uninstall: `./uninstall.sh`.
+
+---
+
+## More Pinguin Apps by DoctorxCH
+
+| App | Description | Repository |
+| --- | --- | --- |
+| **PinguinInstaller** | Drag & drop installer for archives, AppImages, `.deb`, and `.exe` | [GitHub](https://github.com/DoctorxCH/PinguinInstaller) |
+| **PinguinManager** | Task Manager, performance graphs, and logical storage analyzer | [GitHub](https://github.com/DoctorxCH/PinguinManager) |
+| **PinguinTerminal** | Beginner-friendly terminal with live explanations and 1-click commands | [GitHub](https://github.com/DoctorxCH/PinguinTerminal) |
+| **PinguinPhone** | Android screen mirroring, control, and USB file transfer | [GitHub](https://github.com/DoctorxCH/PinguinPhone) |
+| **PinguinShot** | Screenshot studio, annotation editor, and system shortcut manager | [GitHub](https://github.com/DoctorxCH/PinguinShot) |
+
+---

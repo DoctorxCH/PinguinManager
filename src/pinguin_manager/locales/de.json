@@ -15,7 +15,6 @@
   "header_speed_slow": "Langsam (5s)",
   "header_about": "Über PinguinManager",
   "header_language": "Sprache",
-
   "proc_search_placeholder": "Prozess, PID oder Befehl suchen…",
   "proc_group_apps": "Nach App gruppieren",
   "proc_only_apps": "Nur Apps",
@@ -52,7 +51,6 @@
   "proc_status_stopped": "Angehalten",
   "proc_status_zombie": "Zombie",
   "proc_instances": "{n} Instanzen",
-
   "perf_cpu": "CPU",
   "perf_memory": "Arbeitsspeicher",
   "perf_disk": "Datenträger",
@@ -86,7 +84,6 @@
   "perf_gpu_busy": "GPU-Auslastung",
   "perf_gpu_vram": "Videospeicher (VRAM)",
   "perf_gpu_temp": "Temperatur",
-
   "stor_drives_title": "Laufwerke & Partitionen (Dieser PC)",
   "stor_free_of": "{free} frei von {total}",
   "stor_scan_home": "Persönlicher Ordner",
@@ -128,7 +125,6 @@
   "stor_cat_trash": "Papierkorb",
   "stor_cat_system": "System & sonstige Dateien",
   "stor_empty_state": "Wähle oben ein Laufwerk oder klicke auf \"Persönlicher Ordner\", um zu sehen, wo dein Speicherplatz liegt.",
-
   "auto_title": "Autostart-Programme",
   "auto_subtitle": "Programme, die automatisch bei der Anmeldung gestartet werden",
   "auto_enabled": "Aktiviert",
@@ -144,7 +140,6 @@
   "sys_desktop": "Desktop-Umgebung",
   "sys_cpu": "Prozessor",
   "sys_ram": "Installierter RAM",
-
   "boost_hero_title": "Linux Schnell-Boost",
   "boost_hero_sub": "Löscht unnötige Zwischenspeicher (ohne Passwörter oder Dateien zu verlieren) und räumt hängende Hintergrund-Reste auf.",
   "boost_btn_now": "Jetzt boosten",
@@ -190,5 +185,12 @@
   "boost_prof_latency": "Ultra-Reaktion (minimale Verzögerung)",
   "boost_help_btn": "Was ist das?",
   "boost_help_title": "Kurz erklärt: Was bringt was?",
-  "boost_help_body": "• Jetzt boosten: Löscht unnötigen App-Datenmüll sofort und ohne Passwort.\n\n• Tempo- & Energiespar-Modus: Stellt ein, wie schnell der Prozessor hochtaktet. „Maximale Leistung“ oder „Desktop“ macht alles spürbar flotter.\n\n• ZRAM-Trick: Linux komprimiert selten genutzte RAM-Daten automatisch — dadurch passen mehr offene Programme gleichzeitig in den Speicher.\n\n• SSD optimieren (TRIM): Sagt der SSD/NVMe, welche Bereiche frei sind, damit Schreiben schnell bleibt (einmal alle paar Wochen reicht).\n\n• Tiefen-Bereinigung: Entfernt nur Caches, Logs und Update-Reste — deine Dokumente, Fotos, Passwörter und Spielstände werden NIE angerührt."
+  "boost_help_body": "• Jetzt boosten: Löscht unnötigen App-Datenmüll sofort und ohne Passwort.\n\n• Tempo- & Energiespar-Modus: Stellt ein, wie schnell der Prozessor hochtaktet. „Maximale Leistung“ oder „Desktop“ macht alles spürbar flotter.\n\n• ZRAM-Trick: Linux komprimiert selten genutzte RAM-Daten automatisch — dadurch passen mehr offene Programme gleichzeitig in den Speicher.\n\n• SSD optimieren (TRIM): Sagt der SSD/NVMe, welche Bereiche frei sind, damit Schreiben schnell bleibt (einmal alle paar Wochen reicht).\n\n• Tiefen-Bereinigung: Entfernt nur Caches, Logs und Update-Reste — deine Dokumente, Fotos, Passwörter und Spielstände werden NIE angerührt.",
+  "about.donate_link": "Buy Me a Coffee",
+  "about.suite_installer": "🐧 PinguinInstaller – Drag-&-Drop App-Installer",
+  "about.suite_manager": "🐧 PinguinManager – Systemmonitor & Bereinigung",
+  "about.suite_terminal": "🐧 PinguinTerminal – Einsteiger-Terminal & Befehle",
+  "about.suite_phone": "🐧 PinguinPhone – Android-Bildschirm & USB-Dateien",
+  "about.suite_shot": "🐧 PinguinShot – Screenshots, Editor & Tastenkürzel",
+  "about.suite_all": "🐧 Alle Pinguin-Apps von DoctorxCH auf GitHub"
 }

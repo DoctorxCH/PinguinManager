@@ -15,7 +15,6 @@
   "header_speed_slow": "Slow (5s)",
   "header_about": "About PinguinManager",
   "header_language": "Language",
-
   "proc_search_placeholder": "Search process, PID, or command…",
   "proc_group_apps": "Group by app",
   "proc_only_apps": "Apps only",
@@ -52,7 +51,6 @@
   "proc_status_stopped": "Stopped",
   "proc_status_zombie": "Zombie",
   "proc_instances": "{n} instances",
-
   "perf_cpu": "CPU",
   "perf_memory": "Memory",
   "perf_disk": "Disk",
@@ -86,7 +84,6 @@
   "perf_gpu_busy": "GPU utilization",
   "perf_gpu_vram": "Dedicated memory (VRAM)",
   "perf_gpu_temp": "Temperature",
-
   "stor_drives_title": "Drives & Partitions (This PC)",
   "stor_free_of": "{free} free of {total}",
   "stor_scan_home": "Home Folder",
@@ -128,7 +125,6 @@
   "stor_cat_trash": "Trash",
   "stor_cat_system": "System & other files",
   "stor_empty_state": "Pick a drive above or click \"Home Folder\" to see where your disk space is going.",
-
   "auto_title": "Startup Apps",
   "auto_subtitle": "Applications that start automatically when you sign in",
   "auto_enabled": "Enabled",
@@ -144,7 +140,6 @@
   "sys_desktop": "Desktop environment",
   "sys_cpu": "Processor",
   "sys_ram": "Installed RAM",
-
   "boost_hero_title": "Linux Quick Boost",
   "boost_hero_sub": "Cleans safe app caches (without touching passwords or files) and clears stuck background leftovers — instant and password-free.",
   "boost_btn_now": "Boost Now",
@@ -190,5 +185,12 @@
   "boost_prof_latency": "Ultra Low Latency (minimal delay)",
   "boost_help_btn": "What is this?",
   "boost_help_title": "Quick Guide: What does each option do?",
-  "boost_help_body": "• Boost Now: Clears safe app cache clutter immediately without a password.\n\n• Speed & Power Mode: Controls how aggressively your CPU boosts. \"Maximum Performance\" or \"Desktop\" keeps things snappy.\n\n• ZRAM Trick: Linux compresses rarely used RAM automatically so more open apps fit in memory.\n\n• Optimize SSD (TRIM): Tells your SSD which blocks are free so writing stays fast.\n\n• Deep Cleanup: Only removes temporary caches, logs, and old update downloads — your personal files, photos, and passwords are NEVER touched."
+  "boost_help_body": "• Boost Now: Clears safe app cache clutter immediately without a password.\n\n• Speed & Power Mode: Controls how aggressively your CPU boosts. \"Maximum Performance\" or \"Desktop\" keeps things snappy.\n\n• ZRAM Trick: Linux compresses rarely used RAM automatically so more open apps fit in memory.\n\n• Optimize SSD (TRIM): Tells your SSD which blocks are free so writing stays fast.\n\n• Deep Cleanup: Only removes temporary caches, logs, and old update downloads — your personal files, photos, and passwords are NEVER touched.",
+  "about.donate_link": "Buy Me a Coffee",
+  "about.suite_installer": "🐧 PinguinInstaller – Drag & Drop App Installer",
+  "about.suite_manager": "🐧 PinguinManager – System Monitor & Cleaner",
+  "about.suite_terminal": "🐧 PinguinTerminal – Beginner Terminal & Commands",
+  "about.suite_phone": "🐧 PinguinPhone – Android Mirror & USB Files",
+  "about.suite_shot": "🐧 PinguinShot – Screenshots, Editor & Shortcuts",
+  "about.suite_all": "🐧 All Pinguin Apps by DoctorxCH on GitHub"
 }

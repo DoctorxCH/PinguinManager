@@ -208,10 +208,23 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
             application_icon=APP_ID,
             version=__version__,
             developer_name="Martin Kurka (DoctorxCH)",
+            copyright="© 2026 Martin Kurka (DoctorxCH)",
             license_type=Gtk.License.MIT_X11,
             comments=t("app_subtitle"),
             website="https://github.com/DoctorxCH/PinguinManager",
+            issue_url="https://github.com/DoctorxCH/PinguinManager/issues",
         )
+        about.add_link(t("about.donate_link"), "https://buymeacoffee.com/doctorxch")
+        for name, key, url in (
+            ("PinguinInstaller", "about.suite_installer", "https://github.com/DoctorxCH/PinguinInstaller"),
+            ("PinguinManager", "about.suite_manager", "https://github.com/DoctorxCH/PinguinManager"),
+            ("PinguinTerminal", "about.suite_terminal", "https://github.com/DoctorxCH/PinguinTerminal"),
+            ("PinguinPhone", "about.suite_phone", "https://github.com/DoctorxCH/PinguinPhone"),
+            ("PinguinShot", "about.suite_shot", "https://github.com/DoctorxCH/PinguinShot"),
+        ):
+            if name != APP_NAME:
+                about.add_link(t(key), url)
+        about.add_link(t("about.suite_all"), "https://github.com/DoctorxCH?tab=repositories")
         about.present(self)
 
     def _switch_page(self, key: str) -> None:
