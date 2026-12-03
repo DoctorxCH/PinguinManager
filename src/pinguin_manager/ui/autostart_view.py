@@ -48,7 +48,7 @@ class AutostartSystemView(Gtk.ScrolledWindow):
             (t("sys_ram"), format_bytes(self._summary.mem_total_bytes, 1)),
         ]
         for label, val in specs:
-            row = Adw.ActionRow(title=label, subtitle=val)
+            row = Adw.ActionRow(title=label, subtitle=val, use_markup=False)
             row.set_subtitle_selectable(True)
             sys_group.add(row)
         root.append(sys_group)
@@ -80,7 +80,7 @@ class AutostartSystemView(Gtk.ScrolledWindow):
     def _make_autostart_row(self, entry: AutostartEntry) -> Adw.ActionRow:
         scope = t("auto_system_badge") if entry.is_system_wide else t("auto_user_badge")
         subtitle = f"{scope} · {entry.comment or entry.exec_cmd}"
-        row = Adw.ActionRow(title=entry.name, subtitle=subtitle)
+        row = Adw.ActionRow(title=entry.name, subtitle=subtitle, use_markup=False)
 
         icon = Gtk.Image.new_from_icon_name(entry.icon_name or "application-x-executable-symbolic")
         icon.set_pixel_size(24)

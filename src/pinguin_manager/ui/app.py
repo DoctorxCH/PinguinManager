@@ -15,6 +15,7 @@ from ..formatting import format_bytes
 from ..i18n import available_languages_detailed, get_language, set_language, t
 from ..system_monitor import SystemMonitor, get_system_summary
 from .autostart_view import AutostartSystemView
+from .boost_view import BoostView
 from .performance_view import PerformanceView
 from .processes_view import ProcessesView
 from .storage_view import StorageView
@@ -102,6 +103,7 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
         nav_items = [
             ("processes", t("nav_processes"), "view-list-symbolic"),
             ("performance", t("nav_performance"), "utilities-system-monitor-symbolic"),
+            ("boost", t("nav_boost"), "emblem-system-symbolic"),
             ("storage", t("nav_storage"), "drive-harddisk-symbolic"),
             ("autostart", t("nav_autostart"), "system-run-symbolic"),
         ]
@@ -149,11 +151,13 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
 
         self._processes_view = ProcessesView(self.show_toast, self._tick)
         self._performance_view = PerformanceView(self._monitor, self._summary)
+        self._boost_view = BoostView(self.show_toast)
         self._storage_view = StorageView(self.show_toast)
         self._autostart_view = AutostartSystemView(self._summary, self.show_toast)
 
         self._stack.add_named(self._processes_view, "processes")
         self._stack.add_named(self._performance_view, "performance")
+        self._stack.add_named(self._boost_view, "boost")
         self._stack.add_named(self._storage_view, "storage")
         self._stack.add_named(self._autostart_view, "autostart")
         body.append(self._stack)
@@ -219,6 +223,8 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
                 btn.remove_css_class("active")
         if key == "storage":
             self._storage_view.ensure_initial_scan()
+        elif key == "boost":
+            self._boost_view.ensure_loaded()
 
     def _on_pause_toggled(self, btn: Gtk.ToggleButton) -> None:
         self._paused = btn.get_active()
@@ -247,6 +253,7 @@ class PinguinManagerWindow(Adw.ApplicationWindow):
         )
         self._processes_view.update_data(procs, perf)
         self._performance_view.update_data(perf)
+        self._boost_view.update_live(perf)
 
     def show_toast(self, message: str) -> None:
         toast = Adw.Toast.new(message)
