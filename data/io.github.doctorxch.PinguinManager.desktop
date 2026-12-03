@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=PinguinManager
+GenericName=System Monitor & Storage Analyzer
+GenericName[de]=Systemmonitor & Speicheranalyse
+Comment=Windows-inspired Task Manager, Process Controller and Logical Storage Explorer
+Comment[de]=Task-Manager, Leistungsmonitor und logische Speicheranalyse im Windows-Stil
+Exec=pinguin-manager
+Icon=io.github.doctorxch.PinguinManager
+Terminal=false
+Type=Application
+Categories=System;Monitor;Utility;
+Keywords=taskmanager;system;monitor;process;kill;cpu;ram;storage;disk;space;
+StartupNotify=true
+StartupWMClass=io.github.doctorxch.PinguinManager
