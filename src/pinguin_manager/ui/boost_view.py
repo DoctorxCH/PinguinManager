@@ -30,6 +30,36 @@ from ..optimizer import (
     set_power_profile,
 )
 
+_FRIENDLY_PROFILE_KEYS = {
+    "throughput-performance": "boost_prof_throughput",
+    "performance": "boost_prof_throughput",
+    "desktop": "boost_prof_desktop",
+    "balanced": "boost_prof_balanced",
+    "balanced-battery": "boost_prof_balanced",
+    "powersave": "boost_prof_powersave",
+    "power-saver": "boost_prof_powersave",
+    "latency-performance": "boost_prof_latency",
+}
+
+_DESKTOP_PROFILE_ORDER = [
+    "throughput-performance",
+    "performance",
+    "desktop",
+    "balanced",
+    "powersave",
+    "power-saver",
+    "latency-performance",
+]
+
+
+def _esc(text: str) -> str:
+    return GLib.markup_escape_text(text, -1)
+
+
+def _friendly_profile_label(profile: str) -> str:
+    key = _FRIENDLY_PROFILE_KEYS.get(profile)
+    return t(key) if key else profile
+
 
 class BoostView(Gtk.ScrolledWindow):
     """PC-Manager style Linux acceleration, tuning, boot analysis, and smart cleanup."""
@@ -104,6 +134,12 @@ class BoostView(Gtk.ScrolledWindow):
         self._boost_spinner.set_valign(Gtk.Align.CENTER)
         hero.append(self._boost_spinner)
 
+        btn_help = Gtk.Button(label=t("boost_help_btn"))
+        btn_help.set_icon_name("dialog-question-symbolic")
+        btn_help.set_valign(Gtk.Align.CENTER)
+        btn_help.connect("clicked", self._on_show_help)
+        hero.append(btn_help)
+
         self._btn_boost = Gtk.Button(label=t("boost_btn_now"))
         self._btn_boost.add_css_class("suggested-action")
         self._btn_boost.add_css_class("pill")
@@ -114,12 +150,11 @@ class BoostView(Gtk.ScrolledWindow):
 
         # 2. Power Profile & System Health Group
         tuning_group = Adw.PreferencesGroup()
-        tuning_group.set_title(GLib.markup_escape_text(t("boost_maint_title"), -1))
+        tuning_group.set_title(_esc(t("boost_maint_title")))
 
         self._power_row = Adw.ActionRow(
-            title=t("boost_power_title"),
+            title=_esc(t("boost_power_title")),
             subtitle="—",
-            use_markup=False,
         )
         self._power_dropdown = Gtk.DropDown.new_from_strings(["—"])
         self._power_dropdown.set_valign(Gtk.Align.CENTER)
@@ -128,9 +163,8 @@ class BoostView(Gtk.ScrolledWindow):
         tuning_group.add(self._power_row)
 
         self._zram_row = Adw.ActionRow(
-            title=t("boost_zram_title"),
-            subtitle=t("boost_zram_inactive"),
-            use_markup=False,
+            title=_esc(t("boost_zram_title")),
+            subtitle=_esc(t("boost_zram_inactive")),
         )
         zram_icon = Gtk.Image.new_from_icon_name("drive-harddisk-solidstate-symbolic")
         zram_icon.set_pixel_size(20)
@@ -138,9 +172,8 @@ class BoostView(Gtk.ScrolledWindow):
         tuning_group.add(self._zram_row)
 
         self._failed_row = Adw.ActionRow(
-            title=t("boost_failed_units", count=0),
-            subtitle="systemd --user",
-            use_markup=False,
+            title=_esc(t("boost_failed_units", count=0)),
+            subtitle=_esc(t("boost_failed_sub")),
         )
         self._btn_reset_failed = Gtk.Button(label=t("boost_btn_reset_failed"))
         self._btn_reset_failed.set_valign(Gtk.Align.CENTER)
@@ -157,8 +190,8 @@ class BoostView(Gtk.ScrolledWindow):
 
         # 3. Smart Cleanup Group
         self._cleanup_group = Adw.PreferencesGroup()
-        self._cleanup_group.set_title(GLib.markup_escape_text(t("boost_cleanup_title"), -1))
-        self._cleanup_group.set_description(GLib.markup_escape_text(t("boost_cleanup_sub"), -1))
+        self._cleanup_group.set_title(_esc(t("boost_cleanup_title")))
+        self._cleanup_group.set_description(_esc(t("boost_cleanup_sub")))
 
         hdr_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         btn_rescan = Gtk.Button(label=t("boost_btn_scan"))
@@ -172,11 +205,18 @@ class BoostView(Gtk.ScrolledWindow):
         hdr_box.append(self._btn_clean)
         self._cleanup_group.set_header_suffix(hdr_box)
 
-        # Extra cleanup switches
-        self._sw_unused_fp = Adw.SwitchRow(title=t("boost_opt_unused_fp"), use_markup=False)
+        # Extra cleanup switches with clear plain explanations
+        self._sw_unused_fp = Adw.SwitchRow(
+            title=_esc(t("boost_opt_unused_fp")),
+            subtitle=_esc(t("boost_opt_unused_fp_sub")),
+        )
         self._sw_unused_fp.set_active(False)
         self._sw_unused_fp.connect("notify::active", lambda *_a: self._update_clean_total())
-        self._sw_drop_cache = Adw.SwitchRow(title=t("boost_opt_drop_cache"), use_markup=False)
+
+        self._sw_drop_cache = Adw.SwitchRow(
+            title=_esc(t("boost_opt_drop_cache")),
+            subtitle=_esc(t("boost_opt_drop_cache_sub")),
+        )
         self._sw_drop_cache.set_active(False)
         self._sw_drop_cache.connect("notify::active", lambda *_a: self._update_clean_total())
         self._cleanup_group.add(self._sw_unused_fp)
@@ -186,11 +226,17 @@ class BoostView(Gtk.ScrolledWindow):
 
         # 4. Boot Speed Group (`systemd-analyze`)
         self._boot_group = Adw.PreferencesGroup()
-        self._boot_group.set_title(t("boost_boot_title"))
+        self._boot_group.set_title(_esc(t("boost_boot_title")))
         self._boot_group.set_description("—")
         root.append(self._boot_group)
 
         self.set_child(root)
+
+    def _on_show_help(self, _btn: Gtk.Button) -> None:
+        dialog = Adw.AlertDialog.new(t("boost_help_title"), t("boost_help_body"))
+        dialog.add_response("close", "OK")
+        dialog.set_default_response("close")
+        dialog.present(self.get_root())
 
     def refresh_all(self) -> None:
         """Scan cleanup buckets, power profile, ZRAM, failed units, and boot blame."""
@@ -212,12 +258,20 @@ class BoostView(Gtk.ScrolledWindow):
         items: List[CleanupItem],
         boot: BootStats,
     ) -> bool:
-        # Power profile
+        # Filter to clear desktop/laptop profiles (plus active if custom)
         self._updating_power_ui = True
         try:
-            self._power_profiles = list(power.available_profiles)
+            avail_set = set(power.available_profiles)
+            ordered = [p for p in _DESKTOP_PROFILE_ORDER if p in avail_set]
+            if power.active_profile and power.active_profile not in ordered:
+                ordered.insert(0, power.active_profile)
+            if not ordered:
+                ordered = list(power.available_profiles)
+
+            self._power_profiles = ordered
             if self._power_profiles:
-                model = Gtk.StringList.new(self._power_profiles)
+                labels = [_friendly_profile_label(p) for p in self._power_profiles]
+                model = Gtk.StringList.new(labels)
                 self._power_dropdown.set_model(model)
                 if power.active_profile in self._power_profiles:
                     self._power_dropdown.set_selected(self._power_profiles.index(power.active_profile))
@@ -225,7 +279,7 @@ class BoostView(Gtk.ScrolledWindow):
             else:
                 self._power_dropdown.set_sensitive(False)
             self._power_row.set_subtitle(
-                t("boost_power_sub", backend=power.backend or "—", gov=power.cpu_governor or "—")
+                _esc(t("boost_power_sub", gov=power.cpu_governor or "—"))
             )
         finally:
             self._updating_power_ui = False
@@ -233,19 +287,20 @@ class BoostView(Gtk.ScrolledWindow):
         # ZRAM
         if zram.active and zram.orig_bytes > 0:
             self._zram_row.set_subtitle(
-                t(
-                    "boost_zram_sub",
-                    orig=format_bytes(zram.orig_bytes, 1),
-                    mem=format_bytes(zram.mem_used_bytes, 1),
-                    ratio=zram.ratio,
-                    saved=format_bytes(zram.saved_bytes, 1),
+                _esc(
+                    t(
+                        "boost_zram_sub",
+                        orig=format_bytes(zram.orig_bytes, 1),
+                        mem=format_bytes(zram.mem_used_bytes, 1),
+                        saved=format_bytes(zram.saved_bytes, 1),
+                    )
                 )
             )
         else:
-            self._zram_row.set_subtitle(t("boost_zram_inactive"))
+            self._zram_row.set_subtitle(_esc(t("boost_zram_inactive")))
 
         # Failed units
-        self._failed_row.set_title(t("boost_failed_units", count=failed))
+        self._failed_row.set_title(_esc(t("boost_failed_units", count=failed)))
         self._btn_reset_failed.set_sensitive(failed > 0)
 
         # Cleanup items
@@ -256,12 +311,15 @@ class BoostView(Gtk.ScrolledWindow):
         self._cleanup_items = items
 
         for item in items:
-            sub = item.detail
+            if item.key == "flatpak_cache":
+                sub = t("boost_item_flatpak_cache_sub", count=item.detail or "0")
+            else:
+                sub = t(f"boost_item_{item.key}_sub")
             if item.needs_root:
-                sub = f"{sub} · {t('boost_admin_badge')}"
+                sub = f"{sub} ({t('boost_admin_badge')})"
             row = Adw.ActionRow(
-                title=GLib.markup_escape_text(t(f"boost_item_{item.key}"), -1),
-                subtitle=GLib.markup_escape_text(sub, -1),
+                title=_esc(t(f"boost_item_{item.key}")),
+                subtitle=_esc(sub),
             )
             chk = Gtk.CheckButton()
             chk.set_active(item.default_checked and item.size_bytes > 0)
@@ -283,11 +341,13 @@ class BoostView(Gtk.ScrolledWindow):
 
         # Boot stats
         self._boot_group.set_description(
-            t(
-                "boost_boot_sub",
-                total=boot.total_time,
-                user=boot.userspace_time,
-                kernel=boot.kernel_time,
+            _esc(
+                t(
+                    "boost_boot_sub",
+                    total=boot.total_time,
+                    user=boot.userspace_time,
+                    kernel=boot.kernel_time,
+                )
             )
         )
         for row in self._boot_rows:
@@ -295,7 +355,7 @@ class BoostView(Gtk.ScrolledWindow):
         self._boot_rows.clear()
 
         for dur, unit in boot.top_blame:
-            brow = Adw.ActionRow(title=unit, use_markup=False)
+            brow = Adw.ActionRow(title=_esc(unit))
             dlbl = Gtk.Label(label=dur)
             dlbl.add_css_class("pm-mono")
             dlbl.add_css_class("dim-label")
@@ -332,7 +392,7 @@ class BoostView(Gtk.ScrolledWindow):
 
     def _on_power_done(self, prof: str, ok: bool, err: str) -> bool:
         if ok:
-            self._notify(t("boost_power_changed", profile=prof))
+            self._notify(t("boost_power_changed", profile=_friendly_profile_label(prof)))
         else:
             self._notify(t("boost_power_err", err=err))
         self.refresh_all()

@@ -349,7 +349,7 @@ def scan_cleanup_items() -> List[CleanupItem]:
             size_bytes=fp_size,
             needs_root=False,
             default_checked=True,
-            detail=f"{len(fp_caches)} App-Caches (~/.var/app/*/cache)",
+            detail=str(len(fp_caches)),
         )
     )
 
